@@ -46,8 +46,25 @@ $string['customsubscriptionintervalcount'] = 'Custom Subscription Period Interva
 $string['customsubscriptionintervalcount_help'] = '';
 $string['defaulttaxbehavior'] = 'Default tax behavior';
 $string['defaulttaxbehavior_help'] = 'Default behavior of tax (inclusive, exclusive). Changeable in Stripe dashboard.';
+$string['deliveryfailed:message'] = 'A Stripe payment completed but was not delivered to the purchasing component, so the user may not be enrolled. This usually means the local_shopping_cart delivery callback failed or the browser return from Stripe was lost.
+
+Reason: {$a->reason}
+Stripe session: {$a->sessionid}
+User ID: {$a->userid}
+Component: {$a->component}
+Payment area: {$a->paymentarea}
+Item ID: {$a->itemid}
+Payment ID: {$a->paymentid}
+Details: {$a->details}
+Time: {$a->time}';
+$string['deliveryfailed:subject'] = 'Stripe payment completed but was not delivered';
+$string['deliveryfailureemails'] = 'Delivery failure alert email addresses';
+$string['deliveryfailureemails_desc'] = 'Comma-separated email addresses of Moodle users to email when a paid Stripe payment is not delivered to the purchasing component. Leave blank to use the primary site administrator.';
+$string['deliveryfailuregrace'] = 'Delivery failure check delay (minutes)';
+$string['deliveryfailuregrace_desc'] = 'Minutes to wait after checkout.session.completed before alerting that a paid payment has not been delivered. This allows the browser return from Stripe to finish.';
 $string['enableautomatictax'] = 'Enable automatic tax';
 $string['enableautomatictax_desc'] = 'Automatic tax must be enabled and configured in the Stripe dashboard.';
+$string['eventpaymentdeliveryfailed'] = 'Paid Stripe payment not delivered';
 $string['failedtosetdefaultpaymentmethod'] = 'Failed to set up a payment method for subscription, please try again.';
 $string['fee'] = 'Fee';
 $string['forcedlocale'] = 'Force locale';
@@ -99,6 +116,7 @@ $string['payment:failed:subject'] = 'Payment failed';
 $string['payment:successful:message'] = 'Your payment was successful, you can now visit {$a->url}';
 $string['payment:successful:subject'] = 'Payment successful';
 $string['paymentcancelled'] = 'Payment was cancelled';
+$string['paymentdeliveryfailed'] = 'Your payment was received but could not be applied to your purchase. The site administrator has been notified.';
 $string['paymenterror'] = 'There was an error processing your payment, please contact the site administrator for help';
 $string['paymentmethod:alipay'] = 'Alipay';
 $string['paymentmethod:bancontact'] = 'Bancontact';

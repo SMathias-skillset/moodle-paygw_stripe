@@ -20,6 +20,10 @@ E.g. Alipay only supports CNY and NZD currencies.
 
 The plugin supports using promotion/coupon codes and automatic tax calculation.
 
+### Delivery failure alerts
+
+If Stripe confirms a payment but the purchasing component (for example `local_shopping_cart`) does not accept the order, the plugin writes a `Paid Stripe payment not delivered` event to the Moodle log and emails the configured recipients. Set **Delivery failure alert email addresses** in the plugin settings (comma-separated Moodle users; blank uses the primary administrator). A `checkout.session.completed` webhook schedules a delayed check so a lost redirect from Stripe is also detected; **Delivery failure check delay** controls the grace period in minutes.
+
 ### Invoice payment
 
 Select **Invoice payment** in the Stripe payment account to let customers provide their billing details in Stripe's Customer Portal and receive a Stripe invoice by email. Customers pay through Stripe's hosted invoice page; Moodle grants access only after Stripe confirms payment. For EUR invoices, the plugin keeps the payment methods Stripe makes available and also offers EU bank transfer. The bank country is configurable (default: Germany). Existing Checkout and subscription payment flows remain available.

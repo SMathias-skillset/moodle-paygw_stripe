@@ -20,11 +20,13 @@ use core_payment\helper;
 use core_user;
 use paygw_stripe\local\service\checkout_service;
 use paygw_stripe\local\service\customer_service;
+use paygw_stripe\local\service\delivery_failure_notifier;
 use paygw_stripe\local\service\locale_service;
 use paygw_stripe\local\service\product_pricing_service;
 use paygw_stripe\local\service\stripe_service_factory;
 use paygw_stripe\local\service\subscription_service;
 use paygw_stripe\local\service\webhook_service;
+use paygw_stripe\task\notify_uncompleted_payment;
 use Stripe\Event;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
@@ -117,28 +119,59 @@ class stripe_helper {
     }
 
     /**
-     * Deliver course
+     * Deliver the paid order through the core payment API.
+     *
+     * Logs and emails an alert if the purchasing component (for example
+     * local_shopping_cart) does not accept the order.
      *
      * @param string $component
      * @param string $paymentarea
      * @param int $itemid
      * @param int $userid
-     * @return void
+     * @return bool True when the order was delivered.
      */
-    public function deliver_course(string $component, string $paymentarea, int $itemid, int $userid) {
-        $payable = helper::get_payable($component, $paymentarea, $itemid);
-        $cost = helper::get_rounded_cost($payable->get_amount(), $payable->get_currency(), helper::get_gateway_surcharge('stripe'));
-        $paymentid = helper::save_payment(
-            $payable->get_account_id(),
-            $component,
-            $paymentarea,
-            $itemid,
-            $userid,
-            $cost,
-            $payable->get_currency(),
-            'stripe'
-        );
-        helper::deliver_order($component, $paymentarea, $itemid, $paymentid, $userid);
+    public function deliver_course(string $component, string $paymentarea, int $itemid, int $userid): bool {
+        $paymentid = 0;
+        $context = [
+            'component' => $component,
+            'paymentarea' => $paymentarea,
+            'itemid' => $itemid,
+            'userid' => $userid,
+        ];
+
+        try {
+            $payable = helper::get_payable($component, $paymentarea, $itemid);
+            $cost = helper::get_rounded_cost(
+                $payable->get_amount(),
+                $payable->get_currency(),
+                helper::get_gateway_surcharge('stripe')
+            );
+            $paymentid = helper::save_payment(
+                $payable->get_account_id(),
+                $component,
+                $paymentarea,
+                $itemid,
+                $userid,
+                $cost,
+                $payable->get_currency(),
+                'stripe'
+            );
+            $context['paymentid'] = $paymentid;
+
+            $delivered = helper::deliver_order($component, $paymentarea, $itemid, $paymentid, $userid);
+        } catch (\Throwable $e) {
+            $context['details'] = get_class($e) . ': ' . $e->getMessage();
+            delivery_failure_notifier::notify('delivery_exception', $context);
+            return false;
+        }
+
+        if (!$delivered) {
+            $context['details'] = 'core_payment\\helper::deliver_order() returned false';
+            delivery_failure_notifier::notify('delivery_failed', $context);
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -187,13 +220,16 @@ class stripe_helper {
 
                 $this->checkoutservice->save_payment_status($session->id); // Update saved intent status.
 
-                // Deliver course.
-                $this->deliver_course(
+                // Deliver course. The notifier has already logged/emailed any failure.
+                if (!$this->deliver_course(
                     $metadata['component'],
                     $metadata['paymentarea'],
                     $metadata['itemid'],
                     $sessionrecord->userid
-                );
+                )) {
+                    // Return a failure so Stripe retries this webhook.
+                    throw new \moodle_exception('paymentdeliveryfailed', 'paygw_stripe');
+                }
                 if ($session->mode != 'subscription') {
                     $this->checkoutservice->mark_delivered($session->id);
                 }
@@ -224,6 +260,38 @@ class stripe_helper {
                     return false;
                 }
                 $this->subscriptionservice->sync_status($moodlesub);
+                break;
+            // A normal one-time Checkout completion has no synchronous handler. Schedule a
+            // delayed local check so a lost browser return is logged and emailed, while a
+            // return that is still in flight gets the configured grace period.
+            case 'checkout.session.completed':
+                $session = $this->stripe->checkout->sessions->retrieve($event->data->object->id);
+                if ($session->mode !== 'payment' || $session->payment_status !== 'paid') {
+                    break;
+                }
+
+                $record = $this->checkoutservice->find_session($session->id);
+                if ($record && $record->delivered) {
+                    break;
+                }
+
+                // get_config() returns false until the settings form has been saved, so use
+                // the same default as the admin setting here.
+                $configuredgrace = get_config('paygw_stripe', 'deliveryfailuregrace');
+                $grace = ($configuredgrace === false || $configuredgrace === '')
+                    ? 5
+                    : max(0, (int)$configuredgrace);
+                $task = new notify_uncompleted_payment();
+                $task->set_custom_data([
+                    'sessionid' => $session->id,
+                    'userid' => (int)($record->userid ?? ($metadata['userid'] ?? 0)),
+                    'component' => (string)($metadata['component'] ?? ''),
+                    'paymentarea' => (string)($metadata['paymentarea'] ?? ''),
+                    'itemid' => (int)($metadata['itemid'] ?? 0),
+                    'details' => 'checkout.session.completed received but local delivery flag is false',
+                ]);
+                $task->set_next_run_time(time() + ($grace * 60));
+                \core\task\manager::queue_adhoc_task($task, true);
                 break;
             default:
                 return false;

@@ -36,4 +36,20 @@ if ($ADMIN->fulltree) {
         '',
         PARAM_TEXT
     ));
+
+    $settings->add(new admin_setting_configtext(
+        'paygw_stripe/deliveryfailureemails',
+        get_string('deliveryfailureemails', 'paygw_stripe'),
+        get_string('deliveryfailureemails_desc', 'paygw_stripe'),
+        '',
+        PARAM_RAW_TRIMMED
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'paygw_stripe/deliveryfailuregrace',
+        get_string('deliveryfailuregrace', 'paygw_stripe'),
+        get_string('deliveryfailuregrace_desc', 'paygw_stripe'),
+        5,
+        PARAM_INT
+    ));
 }

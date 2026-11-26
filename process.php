@@ -86,7 +86,10 @@ if ($sessionmode === 'subscription') {
         }
 
         $checkoutservice->save_payment_status($sessionid);
-        $stripehelper->deliver_course($component, $paymentarea, $itemid, (int)$USER->id);
+        if (!$stripehelper->deliver_course($component, $paymentarea, $itemid, (int)$USER->id)) {
+            // Delivery failure was logged and emailed by the notifier. Do not mark delivered.
+            redirect(new moodle_url('/'), get_string('paymentdeliveryfailed', 'paygw_stripe'), 0, 'error');
+        }
         $checkoutservice->mark_delivered($sessionid);
 
         // Find redirection.

@@ -973,6 +973,15 @@ class invoice_service {
                     $record->userid
                 );
                 if (!$delivered) {
+                    delivery_failure_notifier::notify('delivery_failed', [
+                        'sessionid' => (string)$record->invoiceid,
+                        'userid' => (int)$record->userid,
+                        'component' => $record->component,
+                        'paymentarea' => $record->paymentarea,
+                        'itemid' => (int)$record->itemid,
+                        'paymentid' => (int)$record->paymentid,
+                        'details' => 'invoice order was not delivered',
+                    ]);
                     throw new \moodle_exception('invoicedeliveryfailed', 'paygw_stripe');
                 }
                 $record->status = 'paid';

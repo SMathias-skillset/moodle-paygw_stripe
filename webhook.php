@@ -127,6 +127,15 @@ try {
     // broadcasts each event to all subscribed webhooks.
     http_response_code(202);
     exit();
+} catch (\Throwable $e) {
+    // A failed delivery or API error must be retried by Stripe.
+    http_response_code(500);
+    debugging(
+        'paygw_stripe: webhook processing failed (' . get_class($e) . '), event ' .
+            clean_param($jsonpayload['id'] ?? '', PARAM_ALPHANUMEXT),
+        DEBUG_DEVELOPER
+    );
+    exit();
 }
 
 http_response_code(200);

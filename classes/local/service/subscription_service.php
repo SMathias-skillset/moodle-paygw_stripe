@@ -199,6 +199,15 @@ class subscription_service {
                     'stripe'
                 );
                 if (!helper::deliver_order($component, $paymentarea, $itemid, $paymentid, $userid)) {
+                    delivery_failure_notifier::notify('delivery_failed', [
+                        'sessionid' => $sessionid,
+                        'userid' => $userid,
+                        'component' => $component,
+                        'paymentarea' => $paymentarea,
+                        'itemid' => $itemid,
+                        'paymentid' => $paymentid,
+                        'details' => 'subscription order was not delivered',
+                    ]);
                     throw new \moodle_exception('subscriptiondeliveryfailed', 'paygw_stripe');
                 }
                 $this->subscriptionrepository->save($record->with_delivered());
